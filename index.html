@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HandVision - Real-time Hand & Finger Tracking</title>
+  <!-- Google Fonts: Outfit & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Stylesheet -->
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- Loading Overlay -->
+  <div id="loadingOverlay" class="overlay">
+    <div class="spinner-container">
+      <div class="spinner"></div>
+      <h2>Initializing HandVision AI</h2>
+      <p>Downloading computer vision models and setting up WebAssembly environment...</p>
+      <div class="progress-bar-container">
+        <div class="progress-bar-fill" id="loadingProgress"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Camera Permission Error Modal -->
+  <div id="errorModal" class="overlay hidden">
+    <div class="modal-card">
+      <div class="error-icon">⚠️</div>
+      <h2>Webcam Access Required</h2>
+      <p id="errorMessage">Please allow camera permissions to use this hand tracking application.</p>
+      <button id="retryCameraBtn" class="btn primary">Retry Connection</button>
+    </div>
+  </div>
+
+  <!-- App Wrapper -->
+  <div class="app-container">
+    
+    <!-- Top Header -->
+    <header class="app-header">
+      <div class="logo">
+        <span class="icon">✨</span>
+        <h1>Hand<span>Vision</span></h1>
+      </div>
+      <div class="status-badge" id="trackingStatus">
+        <span class="pulse-dot"></span>
+        <span class="status-text">System Idle</span>
+      </div>
+    </header>
+
+    <!-- Main Grid Layout -->
+    <main class="dashboard-grid">
+      
+      <!-- Left Column: Controls and Analytics -->
+      <section class="side-panel">
+        
+        <!-- Controls Card -->
+        <div class="glass-card controls-card">
+          <h3>System Settings</h3>
+          
+          <div class="control-group">
+            <label for="cameraSelect">Camera Source</label>
+            <select id="cameraSelect" class="form-control">
+              <option value="">Detecting cameras...</option>
+            </select>
+          </div>
+
+          <div class="control-group">
+            <label for="drawTrigger">Draw Trigger Mode</label>
+            <select id="drawTrigger" class="form-control">
+              <option value="pointing" selected>Pointing (Index Extended)</option>
+              <option value="pinch">Pinch (Thumb & Index)</option>
+            </select>
+          </div>
+
+          <div class="control-group">
+            <div class="label-val">
+              <label for="smoothingFactor">Tracking Smoothness</label>
+              <span id="smoothingVal">0.70</span>
+            </div>
+            <input type="range" id="smoothingFactor" min="0" max="0.95" step="0.05" value="0.70">
+          </div>
+
+          <div class="control-row">
+            <button id="toggleCameraBtn" class="btn primary flex-grow">Start Tracking</button>
+          </div>
+
+          <div class="accordion">
+            <div class="accordion-header">
+              <span>Advanced Parameters</span>
+              <span class="chevron">▼</span>
+            </div>
+            <div class="accordion-content">
+              <div class="control-group">
+                <div class="label-val">
+                  <label for="minDetectionConfidence">Min Detection Confidence</label>
+                  <span id="detConfVal">0.5</span>
+                </div>
+                <input type="range" id="minDetectionConfidence" min="0.1" max="0.9" step="0.05" value="0.5">
+              </div>
+
+              <div class="control-group">
+                <div class="label-val">
+                  <label for="minTrackingConfidence">Min Tracking Confidence</label>
+                  <span id="trackConfVal">0.5</span>
+                </div>
+                <input type="range" id="minTrackingConfidence" min="0.1" max="0.9" step="0.05" value="0.5">
+              </div>
+
+              <div class="control-group">
+                <div class="label-val">
+                  <label for="maxNumHands">Max Hands</label>
+                  <span id="maxHandsVal">2</span>
+                </div>
+                <input type="range" id="maxNumHands" min="1" max="4" step="1" value="2">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Real-time Analytics Card -->
+        <div class="glass-card analytics-card">
+          <h3>Telemetry & Analytics</h3>
+          
+          <div class="analytics-metrics">
+            <div class="metric">
+              <span class="metric-label">Hands Detected</span>
+              <span class="metric-value" id="handsCount">0</span>
+            </div>
+            <div class="metric">
+              <span class="metric-label">Active Gesture</span>
+              <span class="metric-value text-accent" id="activeGesture">None</span>
+            </div>
+            <div class="metric">
+              <span class="metric-label">System FPS</span>
+              <span class="metric-value" id="fpsCounter">0</span>
+            </div>
+          </div>
+
+          <!-- Finger Extension Grid -->
+          <div class="finger-meters-container">
+            <h4>Finger Extension Meters</h4>
+            <div class="finger-grid">
+              
+              <!-- Thumb -->
+              <div class="finger-meter-wrapper">
+                <div class="finger-meter">
+                  <div class="meter-fill" id="meter-thumb"></div>
+                </div>
+                <span class="finger-label">Thumb</span>
+                <span class="finger-val" id="val-thumb">0%</span>
+              </div>
+
+              <!-- Index -->
+              <div class="finger-meter-wrapper">
+                <div class="finger-meter">
+                  <div class="meter-fill" id="meter-index"></div>
+                </div>
+                <span class="finger-label">Index</span>
+                <span class="finger-val" id="val-index">0%</span>
+              </div>
+
+              <!-- Middle -->
+              <div class="finger-meter-wrapper">
+                <div class="finger-meter">
+                  <div class="meter-fill" id="meter-middle"></div>
+                </div>
+                <span class="finger-label">Middle</span>
+                <span class="finger-val" id="val-middle">0%</span>
+              </div>
+
+              <!-- Ring -->
+              <div class="finger-meter-wrapper">
+                <div class="finger-meter">
+                  <div class="meter-fill" id="meter-ring"></div>
+                </div>
+                <span class="finger-label">Ring</span>
+                <span class="finger-val" id="val-ring">0%</span>
+              </div>
+
+              <!-- Pinky -->
+              <div class="finger-meter-wrapper">
+                <div class="finger-meter">
+                  <div class="meter-fill" id="meter-pinky"></div>
+                </div>
+                <span class="finger-label">Pinky</span>
+                <span class="finger-val" id="val-pinky">0%</span>
+              </div>
+
+            </div>
+          </div>
+        </div>
+
+        <!-- Landmark Coordinates Panel (Miniature) -->
+        <div class="glass-card coordinates-card">
+          <div class="coordinates-header">
+            <h3>Fingertip Coordinates</h3>
+            <span class="hand-side-badge" id="handSide">Right Hand</span>
+          </div>
+          <div class="coordinates-grid">
+            <div class="coord-row">
+              <span class="coord-name">Thumb (4)</span>
+              <span class="coord-val" id="coord-thumb">X: 0.00 | Y: 0.00 | Z: 0.00</span>
+            </div>
+            <div class="coord-row">
+              <span class="coord-name">Index (8)</span>
+              <span class="coord-val" id="coord-index">X: 0.00 | Y: 0.00 | Z: 0.00</span>
+            </div>
+            <div class="coord-row">
+              <span class="coord-name">Middle (12)</span>
+              <span class="coord-val" id="coord-middle">X: 0.00 | Y: 0.00 | Z: 0.00</span>
+            </div>
+            <div class="coord-row">
+              <span class="coord-name">Ring (16)</span>
+              <span class="coord-val" id="coord-ring">X: 0.00 | Y: 0.00 | Z: 0.00</span>
+            </div>
+            <div class="coord-row">
+              <span class="coord-name">Pinky (20)</span>
+              <span class="coord-val" id="coord-pinky">X: 0.00 | Y: 0.00 | Z: 0.00</span>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- Right Column: Viewport & Mode Controls -->
+      <section class="viewport-panel">
+        
+        <!-- Interactive Play Mode Tab Selectors -->
+        <div class="tab-bar">
+          <button class="tab-btn active" data-tab="telemetry">
+            <span class="tab-icon">📊</span> Telemetry Grid
+          </button>
+          <button class="tab-btn" data-tab="paint">
+            <span class="tab-icon">🎨</span> Air Paint
+          </button>
+          <button class="tab-btn" data-tab="bubble">
+            <span class="tab-icon">🫧</span> Bubble Pop Game
+          </button>
+        </div>
+
+        <!-- Main Viewport Box -->
+        <div class="viewport-box">
+          <video id="webcam" autoplay playsinline></video>
+          <canvas id="canvasOverlay"></canvas>
+          
+          <!-- Mode Controls Overlay (e.g. Paint tools, Game start) -->
+          <div class="mode-overlay hidden" id="paintControls">
+            <div class="paint-toolbar">
+              <div class="tool-group">
+                <button class="paint-color active" data-color="#00f0ff" style="background-color: #00f0ff;"></button>
+                <button class="paint-color" data-color="#ff007f" style="background-color: #ff007f;"></button>
+                <button class="paint-color" data-color="#39ff14" style="background-color: #39ff14;"></button>
+                <button class="paint-color" data-color="#ffff00" style="background-color: #ffff00;"></button>
+                <button class="paint-color" data-color="#ffffff" style="background-color: #ffffff;"></button>
+              </div>
+              <div class="v-divider"></div>
+              <div class="brush-size-container">
+                <label for="brushSize">Brush: <span id="brushSizeVal">8px</span></label>
+                <input type="range" id="brushSize" min="2" max="30" value="8">
+              </div>
+              <div class="v-divider"></div>
+              <button id="blackboardBtn" class="btn secondary sm">📝 Blackboard: OFF</button>
+              <button id="clearPaintBtn" class="btn secondary sm">Clear</button>
+              <button id="savePaintBtn" class="btn secondary sm">Save Drawing</button>
+            </div>
+            <div class="paint-tip" id="paintTip">💡 Extend Index Finger to Draw!</div>
+          </div>
+
+          <div class="mode-overlay hidden" id="bubbleControls">
+            <div class="bubble-toolbar">
+              <div class="game-score">Score: <span id="bubbleScore">0</span></div>
+              <div class="v-divider"></div>
+              <button id="startGameBtn" class="btn primary sm">Start Game</button>
+              <button id="resetGameBtn" class="btn secondary sm">Reset</button>
+            </div>
+            <div class="game-tip">💡 Pop floating bubbles using your fingertips!</div>
+          </div>
+        </div>
+
+        <!-- Mode Specific Context Card -->
+        <div class="glass-card context-card" id="modeContextCard">
+          <h4 id="modeTitle">Telemetry Grid Mode</h4>
+          <p id="modeDescription">In this mode, MediaPipe detects the detailed hand structure, mapping 21 coordinates (landmarks) on each hand and drawing the active neon skeleton tracking over the mirrored camera feed.</p>
+        </div>
+
+      </section>
+
+    </main>
+
+  </div>
+
+  <!-- MediaPipe Tasks-Vision ES Module Logic -->
+  <script type="module" src="app.js"></script>
+</body>
+</html>
